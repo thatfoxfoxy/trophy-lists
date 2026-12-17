@@ -7,13 +7,16 @@ import '@fontsource/inter/600.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/inter/800.css'
 import './styles.css'
-import App from './App'
-import { ToastProvider } from './components/Toast'
+import { App } from './App'
+import { StoreProvider } from './components/StoreProvider'
+import { ToastProvider } from './components/ToastProvider'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      <App />
+      <StoreProvider>
+        <App />
+      </StoreProvider>
     </ToastProvider>
   </StrictMode>,
 )

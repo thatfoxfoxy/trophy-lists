@@ -1,102 +1,38 @@
-import { useCallback, useState, type Dispatch } from 'react'
-import { NUMBER_SLOT, hasNumberSlot, templateOf } from '../lib/templates'
-import type { GameList } from '../lib/types'
-import { actions, type Action, type EntryFields, type ListFields } from '../state/reducer'
+import { useState } from 'react'
+import { TEXT_LIMITS } from '../domain/limits'
+import { numberSlotEntry, numberSlotInUse, hasNumberSlot, progressOf } from '../domain/list'
+import { isSlotTemplate, templateOf } from '../domain/templates'
+import type { GameList } from '../domain/types'
+import { useCoverActions } from '../hooks/useCoverActions'
+import { askConfirmation } from '../services/browser'
+import { useAppCommands, useListCommands, type ListCommands } from '../state/store'
 import { EntryRow } from './EntryRow'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
 interface ListEditorProps {
   list: GameList
-  dispatch: Dispatch<Action>
   onOpenCover: (entryId: string) => void
-  onCoverFile: (entryId: string, file: File) => void
-  onDuplicate: () => void
 }
 
-export function ListEditor({ list, dispatch, onOpenCover, onCoverFile, onDuplicate }: ListEditorProps) {
-  const t = templateOf(list)
-  const listId = list.id
+export function ListEditor({ list, onOpenCover }: ListEditorProps) {
+  const template = templateOf(list)
+  const commands = useListCommands(list.id)
+  const { setCoverFromFile } = useCoverActions(list.id)
   const [focusEntryId, setFocusEntryId] = useState<string | null>(null)
-  const filled = list.entries.filter((e) => e.title.trim()).length
-
-  const setField = (patch: ListFields) => dispatch({ type: 'updateList', id: listId, patch })
-
-  // Stable callbacks, so unchanged rows can skip re-rendering while typing.
-  const onChange = useCallback(
-    (entryId: string, patch: EntryFields) => dispatch({ type: 'updateEntry', listId, entryId, patch }),
-    [dispatch, listId],
-  )
-  const onMove = useCallback(
-    (entryId: string, offset: -1 | 1) => dispatch({ type: 'moveEntry', listId, entryId, offset }),
-    [dispatch, listId],
-  )
-  const onRemove = useCallback((entryId: string) => dispatch({ type: 'removeEntry', listId, entryId }), [dispatch, listId])
-  const onClear = useCallback((entryId: string) => dispatch({ type: 'clearEntry', listId, entryId }), [dispatch, listId])
-
-  const addEntry = () => {
-    const action = actions.addEntry(list)
-    if (action.type === 'addEntry') setFocusEntryId(action.entry.id)
-    dispatch(action)
-  }
-
-  const toggleNumberSlot = (enabled: boolean) => {
-    const existing = list.entries.find((e) => e.slot === NUMBER_SLOT)
-    const inUse = existing && (existing.title.trim() || existing.cover)
-    if (!enabled && inUse && !confirm(`Remove “${existing.title.trim() || 'the 0–9 game'}” from this list?`)) return
-    dispatch(actions.setNumberSlot(list, enabled))
-  }
-
-  const deleteList = () => {
-    if (confirm(`Delete “${list.title}”? This cannot be undone.`)) dispatch({ type: 'deleteList', id: listId })
-  }
+  const addEntry = () => setFocusEntryId(commands.addEntry())
 
   return (
     <section className="panel editor">
-      <div className="panel-head">
-        <span className="tag">
-          {t.icon} {t.name}
-        </span>
-        <div className="button-row">
-          <button type="button" className="btn ghost small" onClick={onDuplicate}>
-            Duplicate
-          </button>
-          <button type="button" className="btn ghost small danger" onClick={deleteList}>
-            Delete
-          </button>
-        </div>
-      </div>
-
-      <div className="meta-fields">
-        <label className="field wide">
-          <span>Title</span>
-          <input value={list.title} maxLength={120} onChange={(e) => setField({ title: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Subtitle</span>
-          <input
-            value={list.subtitle}
-            maxLength={160}
-            placeholder={`e.g. Started January ${CURRENT_YEAR}`}
-            onChange={(e) => setField({ subtitle: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>Your name / PSN ID</span>
-          <input value={list.author} maxLength={60} placeholder="Shown on the poster" onChange={(e) => setField({ author: e.target.value })} />
-        </label>
-      </div>
+      <EditorHead list={list} />
+      <ListDetailsFields list={list} commands={commands} />
 
       <div className="entries-head">
         <h2>
-          Games <span className="count">{t.slots ? `${filled}/${list.entries.length}` : list.entries.length}</span>
+          Games <span className="count">{entryCount(list)}</span>
         </h2>
-        {t.slots ? (
-          t.numberSlot && (
-            <label className="check" title="Adds one extra game whose title starts with a number">
-              <input type="checkbox" checked={hasNumberSlot(list)} onChange={(e) => toggleNumberSlot(e.target.checked)} /> Add a 0–9 game
-            </label>
-          )
+        {isSlotTemplate(template) ? (
+          template.numberSlot && <NumberSlotToggle list={list} commands={commands} />
         ) : (
           <button type="button" className="btn small" onClick={addEntry}>
             + Add game
@@ -106,29 +42,101 @@ export function ListEditor({ list, dispatch, onOpenCover, onCoverFile, onDuplica
 
       <ol className="entries">
         {list.entries.length === 0 && <li className="entries-empty">No games yet. Add your first one!</li>}
-        {list.entries.map((entry, i) => (
+        {list.entries.map((entry, index) => (
           <EntryRow
             key={entry.id}
             entry={entry}
-            index={i}
-            isLast={i === list.entries.length - 1}
-            template={t}
+            index={index}
+            isLast={index === list.entries.length - 1}
+            template={template}
             autoFocus={entry.id === focusEntryId}
-            onChange={onChange}
+            commands={commands}
             onOpenCover={onOpenCover}
-            onCoverFile={onCoverFile}
-            onMove={onMove}
-            onRemove={onRemove}
-            onClear={onClear}
+            onCoverFile={setCoverFromFile}
           />
         ))}
       </ol>
 
-      {!t.slots && (
+      {!isSlotTemplate(template) && (
         <button type="button" className="btn ghost add-bottom" onClick={addEntry}>
           + Add game
         </button>
       )}
     </section>
+  )
+}
+
+/** "6/27" for slot lists; the number of games for free lists. */
+function entryCount(list: GameList): string {
+  const { filled, total } = progressOf(list.entries)
+  return isSlotTemplate(templateOf(list)) ? `${filled}/${total}` : String(total)
+}
+
+function EditorHead({ list }: { list: GameList }) {
+  const template = templateOf(list)
+  const { duplicateList, deleteList } = useAppCommands()
+  const confirmDelete = () => {
+    if (askConfirmation(`Delete “${list.title}”? This cannot be undone.`)) deleteList(list.id)
+  }
+
+  return (
+    <div className="panel-head">
+      <span className="tag">
+        {template.icon} {template.name}
+      </span>
+      <div className="button-row">
+        <button type="button" className="btn ghost small" onClick={() => duplicateList(list)}>
+          Duplicate
+        </button>
+        <button type="button" className="btn ghost small danger" onClick={confirmDelete}>
+          Delete
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ListDetailsFields({ list, commands }: { list: GameList; commands: ListCommands }) {
+  return (
+    <div className="meta-fields">
+      <label className="field wide">
+        <span>Title</span>
+        <input value={list.title} maxLength={TEXT_LIMITS.title} onChange={(event) => commands.updateDetails({ title: event.target.value })} />
+      </label>
+      <label className="field">
+        <span>Subtitle</span>
+        <input
+          value={list.subtitle}
+          maxLength={TEXT_LIMITS.subtitle}
+          placeholder={`e.g. Started January ${CURRENT_YEAR}`}
+          onChange={(event) => commands.updateDetails({ subtitle: event.target.value })}
+        />
+      </label>
+      <label className="field">
+        <span>Your name / PSN ID</span>
+        <input
+          value={list.author}
+          maxLength={TEXT_LIMITS.author}
+          placeholder="Shown on the poster"
+          onChange={(event) => commands.updateDetails({ author: event.target.value })}
+        />
+      </label>
+    </div>
+  )
+}
+
+function NumberSlotToggle({ list, commands }: { list: GameList; commands: ListCommands }) {
+  const toggle = (enabled: boolean) => {
+    if (!enabled && numberSlotInUse(list)) {
+      const title = numberSlotEntry(list)?.title.trim() || 'the 0–9 game'
+      if (!askConfirmation(`Remove “${title}” from this list?`)) return
+    }
+    commands.setNumberSlot(enabled)
+  }
+
+  return (
+    <label className="check" title="Adds one extra game whose title starts with a number">
+      <input type="checkbox" checked={hasNumberSlot(list)} onChange={(event) => toggle(event.target.checked)} /> Add a 0–9 game
+    </label>
   )
 }

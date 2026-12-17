@@ -48,3 +48,17 @@ export interface AppState {
   activeId: string | null
   settings: Settings
 }
+
+/** The editable text fields of a list. */
+export type ListDetails = Pick<GameList, 'title' | 'subtitle' | 'author'>
+/** The fields of an entry a user can change. */
+export type EntryPatch = Partial<Omit<Entry, 'id' | 'slot'>>
+
+/**
+ * What the domain needs to create new things, injected so domain code stays pure:
+ * a source of unique ids and the current time.
+ */
+export interface Creation {
+  newId: () => string
+  now: number
+}

@@ -10,12 +10,12 @@ src/
 ├── App.tsx             Page layout and which dialog is open
 ├── styles.css          All styling; design tokens in :root
 │
-├── components/         React components. Render UI and call commands
-├── hooks/              Reusable stateful UI behaviour (file drops, poster rendering, share links)
-├── state/              App state: actions, reducer, store provider and command hooks
+├── components/         React components. Render UI and call commands (also the Store and Toast providers)
+├── hooks/              Reusable stateful UI behaviour (file drops, poster rendering, cover search, share links)
+├── state/              App state: actions, reducer, and the store's context and command hooks
 ├── poster/             Canvas poster renderer, split by poster section
 ├── services/           Adapters to the outside world: localStorage, URL share codes, RAWG, files, images, ids
-├── domain/             Pure business rules: types, templates, statuses, list operations, import validation
+├── domain/             Pure business rules: types, templates, statuses, slots, list operations, import validation
 └── utils/              Generic helpers with no knowledge of the app (guards, errors, text, math)
 ```
 
@@ -55,15 +55,15 @@ user input ─▶ component ─▶ command hook (useListCommands / useAppCommand
    (usePosterRenderer redraws the poster)   to localStorage (services/storage)
 ```
 
-Untrusted data from storage, imports, share links and RAWG always passes through `domain/import.ts` before it reaches the state.
+Untrusted data from storage, imports and share links always passes through `domain/import.ts` before it reaches the state. RAWG responses are mapped to the app's own types in `services/rawg.ts`.
 
 ## Design patterns in use
 
 | Pattern | Where | Why |
 | --- | --- | --- |
-| **Reducer + Command (action creators)** | `state/actions.ts`, `state/reducer.ts` | Every state change is a named, serialisable action. The reducer stays pure, because action creators inject ids and time. |
-| **Facade** | `state/store.tsx` (`useListCommands`, `useAppCommands`) | Components call `commands.moveEntry(id, 1)` instead of knowing action shapes or `dispatch`. |
-| **Provider / Dependency injection** | `StoreProvider`, `ToastProvider` | Shared state and services are injected through context instead of passed down through props. |
+| **Reducer + Command** | `state/actions.ts`, `state/reducer.ts` | Every state change is a named, serialisable action. List changes are `editList` actions carrying a `ListEdit`. The reducer stays pure, because the commands put new ids and the time in the action. |
+| **Facade** | `state/store.ts` (`useListCommands`, `useAppCommands`) | Components call `commands.moveEntry(id, 1)` instead of knowing action shapes or `dispatch`. |
+| **Provider / Dependency injection** | `components/StoreProvider.tsx`, `components/ToastProvider.tsx`; `Creation` in `domain/types.ts` | Shared state and services are injected through context instead of passed down through props. Domain functions receive their id source and clock as a `Creation` argument, so tests can pass predictable ones (`domain/testing.ts`). |
 | **Registry (lookup table)** | `TEMPLATES`, `STATUSES`, `THEMES`, `SIZES`, `TILE_SHAPES` | Adding a template, status or theme is a data change, not new `if` branches. |
 | **Strategy** | `poster/status-icons.ts` (`STATUS_ICONS`) | Each status has its own drawing function, picked from a map instead of a `switch`. |
 | **Adapter** | `domain/import.ts` (PSNP+ gamelists), `services/rawg.ts` | Turns foreign formats into the app's own types at the boundary. |
@@ -77,9 +77,11 @@ Untrusted data from storage, imports, share links and RAWG always passes through
 1. `background.ts`: gradient, glows and dot texture
 2. `header.ts`: kicker, title, subtitle, progress bar and status chips
 3. `footer.ts`: author and date line
-4. `grid.ts`: picks the best grid (`layout.ts`), then draws every tile (`tile.ts`)
+4. The tiles: `layout.ts` works out where each tile goes (pure maths, tested), and `tile.ts` draws each one
 
-All sizes are multiplied by `frame.unit`, which is 1 at 1080px, so one design scales to every poster size. Rendering is async because covers load first. `isStale()` lets a newer render cancel an older one.
+The shared helpers are `frame.ts` (the `PosterFrame` parameter object), `paint.ts` (shapes, colours, images, `isolated()` to save and restore canvas state), `text.ts` (fonts, wrapping, fitting), `status-icons.ts` and `fonts.ts`.
+
+Each module keeps its design sizes in a named constant (for example `SIZE` in `header.ts`). All sizes are multiplied by `frame.unit`, which is 1 at 1080px, so one design scales to every poster size. Rendering is async because covers load first. `isStale()` lets a newer render cancel an older one.
 
 ## Persistence and sharing
 

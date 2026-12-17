@@ -1,7 +1,13 @@
-import { memo, useState, type DragEvent } from 'react'
-import { NUMBER_SLOT, PLATFORMS, STATUSES, STATUS_IDS, slotWarning, type Template } from '../lib/templates'
-import type { Entry } from '../lib/types'
-import type { EntryFields } from '../state/reducer'
+import { memo } from 'react'
+import { PLATFORMS } from '../domain/entry'
+import { positionLabel, slotWarning, titlePlaceholder } from '../domain/slots'
+import { STATUSES, STATUS_IDS } from '../domain/statuses'
+import { isSlotTemplate, type Template } from '../domain/templates'
+import { TEXT_LIMITS } from '../domain/limits'
+import type { Entry, EntryPatch, StatusId } from '../domain/types'
+import { useFileDrop } from '../hooks/useFileDrop'
+import type { ListCommands } from '../state/store'
+import { classNames } from '../utils/class-names'
 
 interface EntryRowProps {
   entry: Entry
@@ -9,104 +15,116 @@ interface EntryRowProps {
   isLast: boolean
   template: Template
   autoFocus: boolean
-  onChange: (entryId: string, patch: EntryFields) => void
+  /** Must be stable (it is, from `useListCommands`), so unchanged rows can skip re-rendering. */
+  commands: ListCommands
   onOpenCover: (entryId: string) => void
   onCoverFile: (entryId: string, file: File) => void
-  onMove: (entryId: string, offset: -1 | 1) => void
-  onRemove: (entryId: string) => void
-  onClear: (entryId: string) => void
-}
-
-function placeholderFor(entry: Entry, template: Template): string {
-  if (!template.slots) return 'Game title'
-  return entry.slot === NUMBER_SLOT ? 'A game starting with a number…' : `A game starting with ${entry.slot}…`
 }
 
 export const EntryRow = memo(function EntryRow(props: EntryRowProps) {
-  const { entry, index, isLast, template, autoFocus, onChange, onOpenCover, onCoverFile, onMove, onRemove, onClear } = props
-  const [dragging, setDragging] = useState(false)
-  const label = template.slots ? (entry.slot ?? '') : template.ranked ? `#${index + 1}` : String(index + 1)
+  const { entry, index, isLast, template, autoFocus, commands, onOpenCover, onCoverFile } = props
+  const { isDragging, dropZoneProps } = useFileDrop((file) => onCoverFile(entry.id, file))
+  const isSlot = isSlotTemplate(template)
+  const label = positionLabel(entry, index, template)
   const warning = slotWarning(entry, template)
-
-  const onDragOver = (e: DragEvent) => {
-    if (!e.dataTransfer.types.includes('Files')) return
-    e.preventDefault()
-    setDragging(true)
-  }
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault()
-    setDragging(false)
-    const file = e.dataTransfer.files[0]
-    if (file) onCoverFile(entry.id, file)
-  }
+  const update = (patch: EntryPatch) => commands.updateEntry(entry.id, patch)
 
   return (
     <li className="entry" data-status={entry.status}>
-      <span className={`slot ${template.slots ? 'letter' : ''} ${label.length > 2 && template.slots ? 'long' : ''}`}>{label}</span>
+      <span className={classNames('slot', isSlot && 'letter', isSlot && label.length > 2 && 'long')}>{label}</span>
       <button
         type="button"
-        className={`cover-btn ${dragging ? 'drag' : ''}`}
+        className={classNames('cover-btn', isDragging && 'drag')}
         title="Set cover (or drop an image here)"
         onClick={() => onOpenCover(entry.id)}
-        onDragOver={onDragOver}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
+        {...dropZoneProps}
       >
         {entry.cover ? <img src={entry.cover} alt="" loading="lazy" /> : <span>+ Cover</span>}
       </button>
+
       <div className="entry-fields">
         <input
           className="title-input"
           value={entry.title}
-          placeholder={placeholderFor(entry, template)}
-          maxLength={120}
+          placeholder={titlePlaceholder(entry, template)}
+          maxLength={TEXT_LIMITS.entryTitle}
           aria-label="Game title"
           autoFocus={autoFocus}
-          onChange={(e) => onChange(entry.id, { title: e.target.value })}
+          onChange={(event) => update({ title: event.target.value })}
         />
         <div className="entry-row">
-          <select aria-label="Status" value={entry.status} onChange={(e) => onChange(entry.id, { status: e.target.value as Entry['status'] })}>
-            {STATUS_IDS.map((id) => (
-              <option key={id} value={id}>
-                {STATUSES[id].label}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Platform" value={entry.platform} onChange={(e) => onChange(entry.id, { platform: e.target.value })}>
-            {/* Keep an imported platform that is not in our list selectable. */}
-            {[...new Set([...PLATFORMS, entry.platform])].map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+          <StatusSelect value={entry.status} onChange={(status) => update({ status })} />
+          <PlatformSelect value={entry.platform} onChange={(platform) => update({ platform })} />
           <input
             type="date"
             aria-label="Date"
             title="Date earned / finished"
             value={entry.date}
-            onChange={(e) => onChange(entry.id, { date: e.target.value })}
+            onChange={(event) => update({ date: event.target.value })}
           />
         </div>
         {warning && <p className="warn">{warning}</p>}
       </div>
+
       <div className="entry-actions">
-        {template.slots ? (
-          <button type="button" className="icon-btn" title="Clear" aria-label="Clear" onClick={() => onClear(entry.id)}>
+        {isSlot ? (
+          <IconButton label="Clear" onClick={() => commands.clearEntry(entry.id)}>
             ⌫
-          </button>
+          </IconButton>
         ) : (
           <>
-            <button type="button" className="icon-btn" title="Move up" aria-label="Move up" disabled={index === 0} onClick={() => onMove(entry.id, -1)}>
+            <IconButton label="Move up" disabled={index === 0} onClick={() => commands.moveEntry(entry.id, -1)}>
               ↑
-            </button>
-            <button type="button" className="icon-btn" title="Move down" aria-label="Move down" disabled={isLast} onClick={() => onMove(entry.id, 1)}>
+            </IconButton>
+            <IconButton label="Move down" disabled={isLast} onClick={() => commands.moveEntry(entry.id, 1)}>
               ↓
-            </button>
-            <button type="button" className="icon-btn danger" title="Remove" aria-label="Remove" onClick={() => onRemove(entry.id)}>
+            </IconButton>
+            <IconButton label="Remove" danger onClick={() => commands.removeEntry(entry.id)}>
               ✕
-            </button>
+            </IconButton>
           </>
         )}
       </div>
     </li>
   )
 })
+
+function StatusSelect({ value, onChange }: { value: StatusId; onChange: (status: StatusId) => void }) {
+  return (
+    <select aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusId)}>
+      {STATUS_IDS.map((id) => (
+        <option key={id} value={id}>
+          {STATUSES[id].label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function PlatformSelect({ value, onChange }: { value: string; onChange: (platform: string) => void }) {
+  // Keep an imported platform that is not in our list selectable.
+  const platforms = [...new Set([...PLATFORMS, value])]
+  return (
+    <select aria-label="Platform" value={value} onChange={(event) => onChange(event.target.value)}>
+      {platforms.map((platform) => (
+        <option key={platform}>{platform}</option>
+      ))}
+    </select>
+  )
+}
+
+interface IconButtonProps {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  danger?: boolean
+  children: string
+}
+
+function IconButton({ label, onClick, disabled, danger, children }: IconButtonProps) {
+  return (
+    <button type="button" className={classNames('icon-btn', danger && 'danger')} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
