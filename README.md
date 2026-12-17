@@ -9,29 +9,40 @@ Create custom game lists and turn them into shareable posters. Made for trophy h
 - **Sharing:** copy a share link (the list is compressed into the URL, no server needed), or export/import JSON.
 - **PSNP+ import:** import a PSNP+ gamelist export (file or raw GitHub URL) to start from an existing list.
 
-Everything runs in the browser. Lists are stored in `localStorage`, so there is no backend, account or build step.
+Everything runs in the browser. Lists are stored in `localStorage`, so there is no backend or account.
 
-## Run it locally
+Built with [React](https://react.dev), [TypeScript](https://www.typescriptlang.org) and [Vite](https://vite.dev). Posters are drawn on a `<canvas>`.
 
-The site is plain HTML, CSS and JavaScript modules in [`site/`](site). Any static file server works:
+## Development
+
+Requires Node.js 22 or newer (CI uses the version in [`.nvmrc`](.nvmrc)).
 
 ```bash
-python3 -m http.server 4173 --directory site
+npm install
+npm run dev
 ```
 
-Then open http://localhost:4173.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server with hot reload |
+| `npm run build` | Type-check and build the site into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm test` | Run the unit tests ([Vitest](https://vitest.dev)) |
+| `npm run lint` | Lint with [oxlint](https://oxc.rs) |
+| `npm run typecheck` | Type-check without building |
 
 ## Host it on GitHub Pages (free)
 
 Live at **https://thatfoxfoxy.github.io/trophy-lists/**.
 
-- **Production:** every push to `main` copies `site/` to the root of the `gh-pages` branch ([`deploy.yml`](.github/workflows/deploy.yml)).
-- **PR previews:** every pull request is deployed to `/pr-preview/pr-<number>/` and a bot comments the link on the PR. The preview is removed when the PR closes ([`preview.yml`](.github/workflows/preview.yml)).
+- **Production:** every push to `main` is tested, built, and `dist/` is copied to the root of the `gh-pages` branch ([`deploy.yml`](.github/workflows/deploy.yml)).
+- **PR previews:** every pull request is built and deployed to `/pr-preview/pr-<number>/` and a bot comments the link on the PR. The preview is removed when the PR closes ([`preview.yml`](.github/workflows/preview.yml)).
+- **Checks:** every pull request runs lint, type-check, tests and a build ([`ci.yml`](.github/workflows/ci.yml)).
 - GitHub Pages is set to **Settings → Pages → Deploy from a branch → `gh-pages` / root**.
 
 To set this up in a fork: push to `main` once, then choose the `gh-pages` branch under Settings → Pages.
 
-All paths are relative, so the site works from a repository subpath, a preview folder, or a custom domain.
+Vite builds with relative paths (`base: './'`), so the site works from a repository subpath, a preview folder, or a custom domain.
 
 ## Contributing
 
@@ -39,16 +50,18 @@ Open an issue with the **Feature idea** or **Bug report** template, then work on
 
 ## Project layout
 
-| File | What it does |
-| --- | --- |
-| `site/index.html` | Page shell and dialogs |
-| `site/css/styles.css` | App styling |
-| `site/js/app.js` | UI, events, import/export, share links |
-| `site/js/templates.js` | List templates, statuses, data validation, PSNP+ import |
-| `site/js/poster.js` | Canvas poster renderer (themes, sizes, layout) |
-| `site/js/rawg.js` | Optional cover search via the RAWG API |
-| `site/js/storage.js` | `localStorage` persistence |
-| `site/js/util.js` | Helpers: escaping, downloads, image resizing, share-link encoding |
+```
+src/
+├── main.tsx            Entry point: fonts, styles, providers
+├── App.tsx             Top-level layout, dialogs and share-link handling
+├── styles.css          App styling
+├── components/         React components (editor, poster panel, dialogs, …)
+├── state/              Reducer with every state change, and localStorage syncing
+├── lib/                Framework-free logic: templates, import/validation, share links, RAWG search
+└── poster/             Canvas poster renderer: options (sizes, themes), layout, drawing helpers
+```
+
+The poster renderer and everything in `lib/` are plain TypeScript without React, so they are easy to test (`*.test.ts` next to the code).
 
 ## Notes
 
