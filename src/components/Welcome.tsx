@@ -1,8 +1,8 @@
-import type { TemplateId } from '../lib/types'
+import type { TemplateId } from '../domain/types'
 import { TemplatePicker } from './TemplatePicker'
 
 interface WelcomeProps {
-  onCreate: (id: TemplateId) => void
+  onCreate: (templateId: TemplateId) => void
   onImport: () => void
 }
 

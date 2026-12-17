@@ -1,36 +1,37 @@
-import { templateOf } from '../lib/templates'
-import type { GameList } from '../lib/types'
+import { progressLabel } from '../domain/list'
+import { templateOf } from '../domain/templates'
+import type { GameList } from '../domain/types'
+import { useAppCommands, useAppState } from '../state/store'
+import { classNames } from '../utils/class-names'
 
-interface SidebarProps {
-  lists: GameList[]
-  activeId: string | null
-  onSelect: (id: string) => void
-}
+const newestFirst = (a: GameList, b: GameList) => b.createdAt - a.createdAt
 
-export function Sidebar({ lists, activeId, onSelect }: SidebarProps) {
-  const sorted = [...lists].sort((a, b) => b.createdAt - a.createdAt)
+export function Sidebar() {
+  const { lists, activeId } = useAppState()
+  const { selectList } = useAppCommands()
+  const sorted = [...lists].sort(newestFirst)
+
   return (
     <aside className="sidebar">
       <h2 className="sidebar-title">My lists</h2>
       <ul className="list-nav">
         {sorted.length === 0 && <li className="nav-empty">No lists yet</li>}
         {sorted.map((list) => {
-          const t = templateOf(list)
-          const filled = list.entries.filter((e) => e.title.trim()).length
-          const meta = t.slots ? `${filled}/${list.entries.length}` : `${filled} game${filled === 1 ? '' : 's'}`
+          const template = templateOf(list)
+          const isActive = list.id === activeId
           return (
             <li key={list.id}>
               <button
                 type="button"
-                className={`nav-item ${list.id === activeId ? 'active' : ''}`}
-                aria-current={list.id === activeId ? 'page' : undefined}
-                onClick={() => onSelect(list.id)}
+                className={classNames('nav-item', isActive && 'active')}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => selectList(list.id)}
               >
-                <span className="nav-icon">{t.icon}</span>
+                <span className="nav-icon">{template.icon}</span>
                 <span className="nav-text">
                   <span className="nav-title">{list.title || 'Untitled'}</span>
                   <span className="nav-meta">
-                    {meta} · {t.name}
+                    {progressLabel(list)} · {template.name}
                   </span>
                 </span>
               </button>

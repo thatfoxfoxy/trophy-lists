@@ -1,16 +1,20 @@
-import { TEMPLATES, TEMPLATE_IDS } from '../lib/templates'
-import type { TemplateId } from '../lib/types'
+import { TEMPLATES, TEMPLATE_IDS } from '../domain/templates'
+import type { TemplateId } from '../domain/types'
 
-export function TemplatePicker({ onPick }: { onPick: (id: TemplateId) => void }) {
+interface TemplatePickerProps {
+  onPick: (templateId: TemplateId) => void
+}
+
+export function TemplatePicker({ onPick }: TemplatePickerProps) {
   return (
     <div className="template-grid">
       {TEMPLATE_IDS.map((id) => {
-        const t = TEMPLATES[id]
+        const template = TEMPLATES[id]
         return (
           <button key={id} type="button" className="template-card" onClick={() => onPick(id)}>
-            <span className="template-icon">{t.icon}</span>
-            <strong>{t.name}</strong>
-            <span>{t.description}</span>
+            <span className="template-icon">{template.icon}</span>
+            <strong>{template.name}</strong>
+            <span>{template.description}</span>
           </button>
         )
       })}

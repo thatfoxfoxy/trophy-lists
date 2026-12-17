@@ -1,116 +1,65 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react'
-import { downloadBlob, downloadJson, slugify } from '../lib/files'
-import { shareUrl } from '../lib/share'
-import type { GameList, PosterOptions } from '../lib/types'
-import { SIZES, THEMES, TILE_SHAPES } from '../poster/options'
-import { renderPoster } from '../poster/render'
-import type { Action } from '../state/reducer'
-import { useToast } from './toast-context'
-
-const RENDER_DELAY_MS = 200
+import { isUploadedCover } from '../domain/entry'
+import { SIZES, THEMES, TILE_SHAPES } from '../domain/poster-options'
+import type { GameList, PosterOptions } from '../domain/types'
+import { useToast } from '../hooks/toast'
+import { usePosterRenderer } from '../hooks/usePosterRenderer'
+import { copyText } from '../services/browser'
+import { downloadBlob, downloadJson } from '../services/files'
+import { shareUrl } from '../services/share'
+import { useListCommands } from '../state/store'
+import { classNames } from '../utils/class-names'
+import { pluralize, slugify } from '../utils/text'
+import { SelectField } from './SelectField'
 
 type BooleanOption = { [K in keyof PosterOptions]: PosterOptions[K] extends boolean ? K : never }[keyof PosterOptions]
 
-const TOGGLES: [BooleanOption, string][] = [
-  ['showTitles', 'Titles'],
-  ['showBadges', 'Status badges'],
-  ['showStats', 'Stats'],
-  ['dimUnfinished', 'Dim unfinished'],
+const TOGGLES: { option: BooleanOption; label: string }[] = [
+  { option: 'showTitles', label: 'Titles' },
+  { option: 'showBadges', label: 'Status badges' },
+  { option: 'showStats', label: 'Stats' },
+  { option: 'dimUnfinished', label: 'Dim unfinished' },
 ]
 
-export function PosterPanel({ list, dispatch }: { list: GameList; dispatch: Dispatch<Action> }) {
+const fileNameFor = (list: GameList): string => slugify(list.title) || 'game-list'
+
+export function PosterPanel({ list }: { list: GameList }) {
   const toast = useToast()
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const renderSeq = useRef(0)
-  const [rendering, setRendering] = useState(false)
-  const [missing, setMissing] = useState(0)
+  const { updatePoster } = useListCommands(list.id)
+  const { canvasRef, isRendering, missingCovers, renderNow } = usePosterRenderer(list)
+  const options = list.poster
 
-  const draw = useCallback(async () => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const seq = ++renderSeq.current
-    setRendering(true)
-    try {
-      const result = await renderPoster(canvas, list, () => seq !== renderSeq.current)
-      if (result) setMissing(result.missing)
-    } catch (err) {
-      console.error(err)
-      toast(`Could not draw the poster: ${(err as Error).message}`, 'error')
-    } finally {
-      if (seq === renderSeq.current) setRendering(false)
-    }
-  }, [list, toast])
-
-  // Redraw shortly after the list stops changing, so typing stays smooth.
-  useEffect(() => {
-    const timer = setTimeout(draw, RENDER_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [draw])
-
-  const setOption = (patch: Partial<PosterOptions>) => dispatch({ type: 'updatePoster', id: list.id, patch })
-
-  const download = async () => {
-    await draw()
+  const downloadPng = async () => {
+    await renderNow()
     try {
       canvasRef.current?.toBlob((blob) => {
         if (!blob) return toast('Could not create the image.', 'error')
-        downloadBlob(blob, `${slugify(list.title) || 'game-list'}.png`)
+        downloadBlob(blob, `${fileNameFor(list)}.png`)
         toast('Poster downloaded 🎉')
       }, 'image/png')
     } catch {
+      // A cover from a host without CORS "taints" the canvas, which then refuses to export.
       toast('One of the covers blocks downloading. Upload that image instead of linking it.', 'error')
     }
   }
 
-  const share = async () => {
-    const url = await shareUrl(list, window.location)
-    const note = list.entries.some((e) => e.cover.startsWith('data:')) ? ' Uploaded covers are not included in links.' : ''
-    try {
-      await navigator.clipboard.writeText(url)
-      toast(`Share link copied!${note}`)
-    } catch {
-      prompt('Copy this link:', url)
-    }
+  const copyShareLink = async () => {
+    const copied = await copyText(await shareUrl(list, window.location))
+    if (!copied) return
+    const hasUploads = list.entries.some((entry) => isUploadedCover(entry.cover))
+    toast(`Share link copied!${hasUploads ? ' Uploaded covers are not included in links.' : ''}`)
   }
 
-  const p = list.poster
   return (
     <section className="panel preview">
       <div className="poster-options">
-        <label className="field compact">
-          <span>Size</span>
-          <select value={p.size} onChange={(e) => setOption({ size: e.target.value as PosterOptions['size'] })}>
-            {Object.entries(SIZES).map(([id, s]) => (
-              <option key={id} value={id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field compact">
-          <span>Theme</span>
-          <select value={p.theme} onChange={(e) => setOption({ theme: e.target.value as PosterOptions['theme'] })}>
-            {Object.entries(THEMES).map(([id, t]) => (
-              <option key={id} value={id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field compact">
-          <span>Tiles</span>
-          <select value={p.tile} onChange={(e) => setOption({ tile: e.target.value as PosterOptions['tile'] })}>
-            {Object.entries(TILE_SHAPES).map(([id, t]) => (
-              <option key={id} value={id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField label="Size" value={options.size} options={SIZES} onChange={(size) => updatePoster({ size })} />
+        <SelectField label="Theme" value={options.theme} options={THEMES} onChange={(theme) => updatePoster({ theme })} />
+        <SelectField label="Tiles" value={options.tile} options={TILE_SHAPES} onChange={(tile) => updatePoster({ tile })} />
         <div className="checks">
-          {TOGGLES.map(([key, label]) => (
-            <label key={key} className="check">
-              <input type="checkbox" checked={p[key]} onChange={(e) => setOption({ [key]: e.target.checked })} /> {label}
+          {TOGGLES.map(({ option, label }) => (
+            <label key={option} className="check">
+              <input type="checkbox" checked={options[option]} onChange={(event) => updatePoster({ [option]: event.target.checked })} />{' '}
+              {label}
             </label>
           ))}
         </div>
@@ -118,23 +67,23 @@ export function PosterPanel({ list, dispatch }: { list: GameList; dispatch: Disp
 
       <div className="canvas-wrap">
         <canvas ref={canvasRef} id="poster" role="img" aria-label="Poster preview" />
-        <div className={`canvas-loading ${rendering ? 'show' : ''}`}>Rendering…</div>
+        <div className={classNames('canvas-loading', isRendering && 'show')}>Rendering…</div>
       </div>
 
-      {missing > 0 && (
+      {missingCovers > 0 && (
         <p className="hint error">
-          {missing} cover{missing > 1 ? 's' : ''} could not be loaded. Try another image URL or upload the file instead.
+          {pluralize(missingCovers, 'cover')} could not be loaded. Try another image URL or upload the file instead.
         </p>
       )}
 
       <div className="button-row preview-actions">
-        <button type="button" className="btn primary" onClick={download}>
+        <button type="button" className="btn primary" onClick={downloadPng}>
           ⬇ Download PNG
         </button>
-        <button type="button" className="btn ghost" onClick={share}>
+        <button type="button" className="btn ghost" onClick={copyShareLink}>
           🔗 Copy share link
         </button>
-        <button type="button" className="btn ghost" onClick={() => downloadJson(list, slugify(list.title))}>
+        <button type="button" className="btn ghost" onClick={() => downloadJson(list, fileNameFor(list))}>
           Export JSON
         </button>
       </div>

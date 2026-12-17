@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Settings } from '../lib/types'
+import type { Settings } from '../domain/types'
 import { Modal } from './Modal'
 
 interface SettingsDialogProps {
@@ -22,8 +22,8 @@ export function SettingsDialog({ open, onClose, ...rest }: SettingsDialogProps) 
 function SettingsForm({ settings, onSave, onExportAll, onImport }: Omit<SettingsDialogProps, 'open' | 'onClose'>) {
   const [rawgKey, setRawgKey] = useState(settings.rawgKey ?? '')
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
     onSave({ rawgKey: rawgKey.trim() })
   }
 
@@ -33,7 +33,7 @@ function SettingsForm({ settings, onSave, onExportAll, onImport }: Omit<Settings
         <span>
           RAWG API key <small>(optional, enables cover search)</small>
         </span>
-        <input value={rawgKey} autoComplete="off" spellCheck={false} onChange={(e) => setRawgKey(e.target.value)} />
+        <input value={rawgKey} autoComplete="off" spellCheck={false} onChange={(event) => setRawgKey(event.target.value)} />
       </label>
       <p className="hint">
         Get a free key at{' '}

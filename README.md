@@ -52,16 +52,18 @@ Open an issue with the **Feature idea** or **Bug report** template, then work on
 
 ```
 src/
-├── main.tsx            Entry point: fonts, styles, providers
-├── App.tsx             Top-level layout, dialogs and share-link handling
-├── styles.css          App styling
-├── components/         React components (editor, poster panel, dialogs, …)
-├── state/              Reducer with every state change, and localStorage syncing
-├── lib/                Framework-free logic: templates, import/validation, share links, RAWG search
-└── poster/             Canvas poster renderer: options (sizes, themes), layout, drawing helpers
+├── main.tsx      Entry point: fonts, styles, providers
+├── App.tsx       Page layout and dialogs
+├── components/   React components
+├── hooks/        Reusable UI behaviour (poster rendering, file drops, cover search, share links)
+├── state/        Actions, reducer and the store's command hooks
+├── poster/       Canvas poster renderer
+├── services/     Browser and network adapters (storage, share links, RAWG, files)
+├── domain/       Pure business rules: templates, lists, statuses, import validation
+└── utils/        Generic helpers
 ```
 
-The poster renderer and everything in `lib/` are plain TypeScript without React, so they are easy to test (`*.test.ts` next to the code).
+Imports may only point inwards (`domain` knows nothing about React or the browser), and `npm run lint` enforces this. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layers, data flow and design patterns, and [AGENTS.md](AGENTS.md) for the coding guidelines, which apply to humans and AI agents alike.
 
 ## Notes
 

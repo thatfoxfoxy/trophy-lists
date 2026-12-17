@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CoverDialog } from './components/CoverDialog'
 import { Header } from './components/Header'
 import { ImportDialog } from './components/ImportDialog'
@@ -8,97 +8,46 @@ import { PosterPanel } from './components/PosterPanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { TemplatePicker } from './components/TemplatePicker'
-import { useToast } from './components/toast-context'
 import { Welcome } from './components/Welcome'
-import { downloadJson, imageFileToDataUrl } from './lib/files'
-import { uid } from './lib/id'
-import { normalizeList, parseImport } from './lib/normalize'
-import { decodeShare, shareCodeFromHash } from './lib/share'
-import { createList } from './lib/templates'
-import type { GameList, TemplateId } from './lib/types'
-import { useAppState } from './state/useAppState'
+import { createBackup } from './domain/import'
+import type { GameList, Settings, TemplateId } from './domain/types'
+import { useToast } from './hooks/toast'
+import { useCoverActions } from './hooks/useCoverActions'
+import { useShareLinkImport } from './hooks/useShareLinkImport'
+import { downloadJson } from './services/files'
+import { useActiveList, useAppCommands, useAppState } from './state/store'
 
 type DialogName = 'template' | 'import' | 'settings'
 
-export default function App() {
+const BACKUP_FILE_NAME = 'trophy-lists-backup'
+
+/** The page layout, and which dialog is open. All data changes go through the store's commands. */
+export function App() {
   const toast = useToast()
-  const [state, dispatch] = useAppState(() =>
-    toast('Browser storage is full. Use searched or linked covers instead of uploads, or remove some covers.', 'error'),
-  )
+  const { lists, settings } = useAppState()
+  const list = useActiveList()
+  const commands = useAppCommands()
   const [dialog, setDialog] = useState<DialogName | null>(null)
-  // Separate from `dialog`: Settings can open on top of the cover dialog.
+  // Separate from `dialog`, because Settings can open on top of the cover dialog.
   const [coverEntryId, setCoverEntryId] = useState<string | null>(null)
+  const closeDialog = () => setDialog(null)
+  useShareLinkImport()
 
-  const list = state.lists.find((l) => l.id === state.activeId) ?? null
-  const coverEntry = (coverEntryId && list?.entries.find((e) => e.id === coverEntryId)) || null
-
-  const addLists = useCallback((lists: GameList[]) => dispatch({ type: 'addLists', lists }), [dispatch])
-
-  // Open lists shared through a "#share=…" link.
-  useEffect(() => {
-    const checkHash = async () => {
-      const code = shareCodeFromHash(window.location.hash)
-      if (!code) return
-      // Clear the hash first, so a reload (or React's double effects in dev) doesn't ask twice.
-      history.replaceState(null, '', window.location.pathname + window.location.search)
-      try {
-        const shared = normalizeList(await decodeShare(code))
-        if (confirm(`Someone shared the list “${shared.title}” with you.\n\nAdd it to your lists?`)) {
-          addLists([shared])
-          toast('Shared list added')
-        }
-      } catch (err) {
-        console.error(err)
-        toast('This share link is invalid or incomplete.', 'error')
-      }
-    }
-    void checkHash()
-    window.addEventListener('hashchange', checkHash)
-    return () => window.removeEventListener('hashchange', checkHash)
-  }, [addLists, toast])
-
-  const createFromTemplate = (id: TemplateId) => {
-    addLists([createList(id)])
-    setDialog(null)
+  const createList = (templateId: TemplateId) => {
+    commands.createList(templateId)
+    closeDialog()
   }
 
-  const importData = (data: unknown) => {
-    const lists = parseImport(data)
-    addLists(lists)
-    setDialog(null)
-    toast(`Imported ${lists.length === 1 ? `“${lists[0].title}”` : `${lists.length} lists`}`)
+  const importLists = (data: unknown) => {
+    const imported = commands.importLists(data)
+    closeDialog()
+    toast(`Imported ${imported.length === 1 ? `“${imported[0].title}”` : `${imported.length} lists`}`)
   }
 
-  const duplicateList = () => {
-    if (!list) return
-    const now = Date.now()
-    addLists([
-      {
-        ...structuredClone(list),
-        id: uid(),
-        title: `${list.title} (copy)`,
-        createdAt: now,
-        updatedAt: now,
-        entries: list.entries.map((e) => ({ ...e, id: uid() })),
-      },
-    ])
-  }
-
-  const applyCover = (entryId: string, cover: string, title?: string) => {
-    if (!list) return
-    const entry = list.entries.find((e) => e.id === entryId)
-    const patch = title && !entry?.title.trim() ? { cover, title } : { cover }
-    dispatch({ type: 'updateEntry', listId: list.id, entryId, patch })
-    setCoverEntryId(null)
-  }
-
-  const applyCoverFile = async (entryId: string, file: File) => {
-    if (!file.type.startsWith('image/')) return toast('That file is not an image.', 'error')
-    try {
-      applyCover(entryId, await imageFileToDataUrl(file))
-    } catch {
-      toast('Could not read that image.', 'error')
-    }
+  const saveSettings = (patch: Settings) => {
+    commands.updateSettings(patch)
+    closeDialog()
+    toast('Settings saved')
   }
 
   return (
@@ -106,52 +55,74 @@ export default function App() {
       <Header onNewList={() => setDialog('template')} onImport={() => setDialog('import')} onSettings={() => setDialog('settings')} />
 
       <div className="layout">
-        <Sidebar lists={state.lists} activeId={state.activeId} onSelect={(id) => dispatch({ type: 'selectList', id })} />
+        <Sidebar />
         <main>
           {list ? (
             <div className="workspace">
-              <ListEditor
-                list={list}
-                dispatch={dispatch}
-                onOpenCover={setCoverEntryId}
-                onCoverFile={applyCoverFile}
-                onDuplicate={duplicateList}
-              />
-              <PosterPanel list={list} dispatch={dispatch} />
+              <ListEditor list={list} onOpenCover={setCoverEntryId} />
+              <PosterPanel list={list} />
             </div>
           ) : (
-            <Welcome onCreate={createFromTemplate} onImport={() => setDialog('import')} />
+            <Welcome onCreate={createList} onImport={() => setDialog('import')} />
           )}
         </main>
       </div>
 
-      <Modal open={dialog === 'template'} wide title="Start a new list" onClose={() => setDialog(null)}>
-        <TemplatePicker onPick={createFromTemplate} />
+      <Modal open={dialog === 'template'} wide title="Start a new list" onClose={closeDialog}>
+        <TemplatePicker onPick={createList} />
       </Modal>
 
-      <ImportDialog open={dialog === 'import'} onClose={() => setDialog(null)} onImport={importData} />
+      <ImportDialog open={dialog === 'import'} onClose={closeDialog} onImport={importLists} />
 
       <SettingsDialog
         open={dialog === 'settings'}
-        settings={state.settings}
-        onClose={() => setDialog(null)}
-        onSave={(settings) => {
-          dispatch({ type: 'updateSettings', patch: settings })
-          setDialog(null)
-          toast('Settings saved')
-        }}
-        onExportAll={() => downloadJson({ app: 'trophy-lists', version: 1, lists: state.lists }, 'trophy-lists-backup')}
+        settings={settings}
+        onClose={closeDialog}
+        onSave={saveSettings}
+        onExportAll={() => downloadJson(createBackup(lists), BACKUP_FILE_NAME)}
         onImport={() => setDialog('import')}
       />
 
-      <CoverDialog
-        entry={coverEntry}
-        rawgKey={state.settings.rawgKey ?? ''}
-        onApply={(src, title) => coverEntryId && applyCover(coverEntryId, src, title)}
-        onFile={(file) => coverEntryId && applyCoverFile(coverEntryId, file)}
-        onClose={() => setCoverEntryId(null)}
-        onOpenSettings={() => setDialog('settings')}
-      />
+      {list && (
+        <ListCoverDialog
+          list={list}
+          entryId={coverEntryId}
+          rawgKey={settings.rawgKey ?? ''}
+          onClose={() => setCoverEntryId(null)}
+          onOpenSettings={() => setDialog('settings')}
+        />
+      )}
     </>
+  )
+}
+
+interface ListCoverDialogProps {
+  list: GameList
+  entryId: string | null
+  rawgKey: string
+  onClose: () => void
+  onOpenSettings: () => void
+}
+
+/** The cover dialog for one entry of `list`; it closes once a cover is set. */
+function ListCoverDialog({ list, entryId, rawgKey, onClose, onOpenSettings }: ListCoverDialogProps) {
+  const { setCover, setCoverFromFile } = useCoverActions(list.id)
+  const entry = list.entries.find((e) => e.id === entryId) ?? null
+
+  return (
+    <CoverDialog
+      entry={entry}
+      rawgKey={rawgKey}
+      onApply={(cover, suggestedTitle) => {
+        if (!entry) return
+        setCover(entry.id, cover, suggestedTitle)
+        onClose()
+      }}
+      onFile={async (file) => {
+        if (entry && (await setCoverFromFile(entry.id, file))) onClose()
+      }}
+      onClose={onClose}
+      onOpenSettings={onOpenSettings}
+    />
   )
 }
