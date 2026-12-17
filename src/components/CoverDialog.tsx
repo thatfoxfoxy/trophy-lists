@@ -90,7 +90,8 @@ function CoverSearch({ initialQuery, rawgKey, onApply, onOpenSettings }: CoverSe
         <div className="results">
           {state.results.map((game) => (
             <button key={game.image} type="button" className="result" onClick={() => onApply(game.image, game.name)}>
-              <img src={game.image} alt="" loading="lazy" />
+              {/* crossOrigin matches the poster's request, so Chrome does not reuse a cached copy without CORS headers. */}
+              <img src={game.image} alt="" loading="lazy" crossOrigin="anonymous" />
               <span>
                 {game.name} {game.year && <small>{game.year}</small>}
               </span>
