@@ -33,3 +33,6 @@ jobs:
         with:
           source-dir: dist
           wait-for-pages-deployment: true
+          # Commit as the GitHub Actions bot, so no personal email ends up on gh-pages.
+          git-config-name: github-actions[bot]
+          git-config-email: 41898296+github-actions[bot]@users.noreply.github.com
