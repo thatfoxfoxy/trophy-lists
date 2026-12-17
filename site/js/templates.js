@@ -3,6 +3,9 @@ import { uid } from './storage.js';
 const YEAR = new Date().getFullYear();
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
+/** Optional extra A–Z slot for a game whose title starts with a digit. Always kept last. */
+export const NUMBER_SLOT = '0-9';
+
 export const PLATFORMS = ['PS5', 'PS4', 'PS3', 'PS Vita', 'PS VR', 'PC', 'Xbox', 'Switch', 'Mobile', 'Other'];
 
 // `color` is used on dark surfaces, `ink` on light poster themes.
@@ -22,6 +25,7 @@ export const TEMPLATES = {
     description: 'One game for every letter of the alphabet. Can you platinum them all?',
     title: 'A–Z Platinum Challenge',
     slots: LETTERS,
+    numberSlot: true,
     defaultStatus: 'planned',
     poster: { tile: 'portrait', showTitles: false, dimUnfinished: true },
   },
@@ -61,6 +65,14 @@ export const TEMPLATES = {
 };
 
 export const templateOf = (list) => TEMPLATES[list?.template] || TEMPLATES.custom;
+
+export const hasNumberSlot = (list) => list.entries.some((e) => e.slot === NUMBER_SLOT);
+
+/** Text a slot's game title must start with, e.g. "A" or "0-9". */
+export function slotMatches(slot, title) {
+  const first = title.trim().replace(/^[^\p{L}\p{N}]+/u, '').charAt(0).toUpperCase();
+  return slot === NUMBER_SLOT ? /\d/.test(first) : first === slot;
+}
 
 export function createEntry(props = {}) {
   return { id: uid(), slot: null, title: '', platform: 'PS5', cover: '', status: 'completed', date: '', ...props };
@@ -113,7 +125,7 @@ export function normalizeList(raw) {
     poster,
     entries: raw.entries.slice(0, 200).map((e = {}) =>
       createEntry({
-        slot: typeof e.slot === 'string' ? e.slot.slice(0, 2) : null,
+        slot: typeof e.slot === 'string' ? e.slot.slice(0, 3) : null,
         title: str(e.title, '', 120),
         platform: str(e.platform, 'PS5', 20),
         cover: safeCover(e.cover),
