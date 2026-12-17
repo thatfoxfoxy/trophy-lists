@@ -1,0 +1,29 @@
+name: Bug report
+description: Something looks wrong or does not work.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create an A–Z list
+        2. Switch the size to Story
+        3. …
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or exported list
+      description: Paste a screenshot of the poster, or attach the list's exported JSON.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Safari on iPhone, Chrome on Mac
