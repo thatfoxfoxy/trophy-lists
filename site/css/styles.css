@@ -453,6 +453,9 @@ input[type='date'] {
   font-size: 30px;
   color: var(--accent);
 }
+.slot.letter.long {
+  font-size: 19px;
+}
 .cover-btn {
   width: 54px;
   height: 72px;

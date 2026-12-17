@@ -324,7 +324,7 @@ function drawTile(ctx, x, y, w, h, e, img, index, o) {
   } else if (title) {
     drawTitlePlaceholder(ctx, x, y, w, h, e, u);
   } else if (e.slot) {
-    ctx.font = `400 ${h * 0.5}px ${DISPLAY}`;
+    ctx.font = `400 ${h * (e.slot.length > 1 ? 0.34 : 0.5)}px ${DISPLAY}`;
     ctx.fillStyle = rgba(theme.text, 0.16);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -442,7 +442,7 @@ function drawCornerLabel(ctx, text, x, y, w, o) {
   ctx.fillStyle = theme.accent;
   ctx.fill();
   ctx.restore();
-  ctx.font = `400 ${d * (text.length > 1 ? 0.58 : 0.7)}px ${DISPLAY}`;
+  ctx.font = `400 ${d * [0.7, 0.7, 0.58, 0.46][Math.min(text.length, 3)]}px ${DISPLAY}`;
   ctx.fillStyle = theme.light ? '#fff' : '#0a0d18';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

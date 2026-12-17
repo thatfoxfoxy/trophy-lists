@@ -1,4 +1,4 @@
-import { TEMPLATES, STATUSES, PLATFORMS, createList, createEntry, normalizeList, templateOf } from './templates.js';
+import { TEMPLATES, STATUSES, PLATFORMS, NUMBER_SLOT, createList, createEntry, normalizeList, templateOf, hasNumberSlot, slotMatches } from './templates.js';
 import { loadState, saveState, uid } from './storage.js';
 import { renderPoster, loadImage, SIZES, THEMES, TILE_SHAPES } from './poster.js';
 import { searchGames } from './rawg.js';
@@ -96,7 +96,13 @@ function renderMain() {
       </div>
       <div class="entries-head">
         <h2>Games <span class="count" id="entry-count"></span></h2>
-        ${t.slots ? '' : '<button class="btn small" data-action="add-entry">+ Add game</button>'}
+        ${
+          t.slots
+            ? t.numberSlot
+              ? `<label class="check" title="Adds one extra game whose title starts with a number"><input type="checkbox" data-toggle="number-slot" ${hasNumberSlot(list) ? 'checked' : ''} /> Add a 0–9 game</label>`
+              : ''
+            : '<button class="btn small" data-action="add-entry">+ Add game</button>'
+        }
       </div>
       <ol class="entries" id="entries"></ol>
       ${t.slots ? '' : '<button class="btn ghost add-bottom" data-action="add-entry">+ Add game</button>'}
@@ -155,10 +161,10 @@ function entryRow(e, i, list, t) {
   const cover = e.cover ? `<img src="${escapeHtml(e.cover)}" alt="" loading="lazy" />` : '<span>+ Cover</span>';
   const last = list.entries.length - 1;
   return `<li class="entry" data-id="${e.id}" data-status="${e.status}">
-    <span class="slot ${t.slots ? 'letter' : ''}">${escapeHtml(label)}</span>
+    <span class="slot ${t.slots ? 'letter' : ''} ${label.length > 2 ? 'long' : ''}">${escapeHtml(label)}</span>
     <button class="cover-btn" data-action="cover" title="Set cover (or drop an image here)">${cover}</button>
     <div class="entry-fields">
-      <input class="title-input" data-efield="title" value="${escapeHtml(e.title)}" placeholder="${t.slots ? `A game starting with ${e.slot}…` : 'Game title'}" maxlength="120" aria-label="Game title" />
+      <input class="title-input" data-efield="title" value="${escapeHtml(e.title)}" placeholder="${!t.slots ? 'Game title' : e.slot === NUMBER_SLOT ? 'A game starting with a number…' : `A game starting with ${e.slot}…`}" maxlength="120" aria-label="Game title" />
       <div class="entry-row">
         <select data-efield="status" aria-label="Status">${Object.entries(STATUSES)
           .map(([k, s]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${s.label}</option>`)
@@ -181,9 +187,8 @@ function entryRow(e, i, list, t) {
 }
 
 function letterWarning(e, t) {
-  if (!t.slots || !e.title.trim()) return '';
-  const first = e.title.trim().replace(/^[^\p{L}\p{N}]+/u, '').charAt(0).toUpperCase();
-  return first === e.slot ? '' : `Doesn't start with “${e.slot}”`;
+  if (!t.slots || !e.title.trim() || slotMatches(e.slot, e.title)) return '';
+  return e.slot === NUMBER_SLOT ? "Doesn't start with a number" : `Doesn't start with “${e.slot}”`;
 }
 
 function updateCount() {
@@ -461,6 +466,18 @@ function closeDialogs() {
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 }
 
+/** Adds or removes the extra 0–9 slot of an A–Z list. Returns false when the user keeps it. */
+function setNumberSlot(list, on) {
+  const existing = list.entries.find((e) => e.slot === NUMBER_SLOT);
+  if (on && !existing) {
+    list.entries.push(createEntry({ slot: NUMBER_SLOT, status: templateOf(list).defaultStatus }));
+  } else if (!on && existing) {
+    if ((existing.title.trim() || existing.cover) && !confirm(`Remove “${existing.title.trim() || 'the 0–9 game'}” from this list?`)) return false;
+    list.entries = list.entries.filter((e) => e !== existing);
+  }
+  return true;
+}
+
 // ---------- events ----------
 
 main.addEventListener('input', (e) => {
@@ -484,6 +501,13 @@ main.addEventListener('input', (e) => {
     }
   } else if (el.dataset.pfield) {
     list.poster[el.dataset.pfield] = el.type === 'checkbox' ? el.checked : el.value;
+  } else if (el.dataset.toggle === 'number-slot') {
+    if (!setNumberSlot(list, el.checked)) {
+      el.checked = true;
+      return;
+    }
+    renderEntries();
+    renderSidebar();
   } else return;
   touch();
 });
