@@ -1,0 +1,28 @@
+name: PR preview
+
+# Deploys each pull request to https://<owner>.github.io/<repo>/pr-preview/pr-<number>/,
+# posts the link on the PR, and removes the preview when the PR is closed.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    # Pull requests from forks get a read-only token and cannot deploy.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: rossjrw/pr-preview-action@v1.8.2
+        with:
+          source-dir: site
+          wait-for-pages-deployment: true

@@ -1,0 +1,28 @@
+name: Deploy site
+
+# Publishes site/ to the root of the gh-pages branch, which GitHub Pages serves.
+# PR previews live in gh-pages/pr-preview/ and are left alone here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: JamesIves/github-pages-deploy-action@v4.9.0
+        with:
+          folder: site
+          branch: gh-pages
+          clean-exclude: pr-preview/
+          force: false
