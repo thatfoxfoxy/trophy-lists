@@ -33,3 +33,6 @@ jobs:
           branch: gh-pages
           clean-exclude: pr-preview/
           force: false
+          # Commit as the GitHub Actions bot, so no personal email ends up on gh-pages.
+          git-config-name: github-actions[bot]
+          git-config-email: 41898296+github-actions[bot]@users.noreply.github.com
