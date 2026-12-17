@@ -23,11 +23,19 @@ Then open http://localhost:4173.
 
 ## Host it on GitHub Pages (free)
 
-1. Create a new repository on GitHub and push this project to its `main` branch.
-2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. Every push to `main` now deploys `site/` through [`.github/workflows/pages.yml`](.github/workflows/pages.yml). The URL appears in the workflow run and under Settings → Pages (`https://<user>.github.io/<repo>/`).
+Live at **https://thatfoxfoxy.github.io/trophy-lists/**.
 
-All paths are relative, so the site works from a repository subpath as well as from a custom domain.
+- **Production:** every push to `main` copies `site/` to the root of the `gh-pages` branch ([`deploy.yml`](.github/workflows/deploy.yml)).
+- **PR previews:** every pull request is deployed to `/pr-preview/pr-<number>/` and a bot comments the link on the PR. The preview is removed when the PR closes ([`preview.yml`](.github/workflows/preview.yml)).
+- GitHub Pages is set to **Settings → Pages → Deploy from a branch → `gh-pages` / root**.
+
+To set this up in a fork: push to `main` once, then choose the `gh-pages` branch under Settings → Pages.
+
+All paths are relative, so the site works from a repository subpath, a preview folder, or a custom domain.
+
+## Contributing
+
+Open an issue with the **Feature idea** or **Bug report** template, then work on a branch and open a pull request. Check the preview link on the PR before merging.
 
 ## Project layout
 

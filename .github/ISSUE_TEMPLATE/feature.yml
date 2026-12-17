@@ -1,0 +1,25 @@
+name: Feature idea
+description: Something new for Trophy Lists, like a list type, poster theme or option.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Describe the feature. A sketch, screenshot or example poster helps a lot.
+      placeholder: e.g. A "Shortest platinums" list type that shows the time each one took.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What would it help you make or share?
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How will you know it works? A short checklist is perfect.
+      placeholder: |
+        - [ ] I can pick the new list type when creating a list
+        - [ ] The poster shows the hours per game
