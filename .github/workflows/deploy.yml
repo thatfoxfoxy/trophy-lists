@@ -1,6 +1,6 @@
 name: Deploy site
 
-# Publishes site/ to the root of the gh-pages branch, which GitHub Pages serves.
+# Builds the app and publishes dist/ to the root of the gh-pages branch, which GitHub Pages serves.
 # PR previews live in gh-pages/pr-preview/ and are left alone here.
 
 on:
@@ -19,10 +19,17 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
       - uses: JamesIves/github-pages-deploy-action@v4.9.0
         with:
-          folder: site
+          folder: dist
           branch: gh-pages
           clean-exclude: pr-preview/
           force: false
